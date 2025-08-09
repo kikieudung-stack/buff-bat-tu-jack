@@ -1,0 +1,94 @@
+local Players = game:GetService("Players")
+local Stats = game:GetService("Stats")
+local PingValue = Stats.Network.ServerStatsItem["Data Ping"]
+local LocalPlayer = Players.LocalPlayer
+
+local armors = {
+    "Cursed-Armor", "Unique-Armor", "Darkness-Armor", "Thunder-Armor",
+    "Diamond-Armor", "Golden-Armor", "Epic-Armor", "Iron-Armor", "Wooden-Armor"
+}
+
+local PING_LIMIT = 350  
+local waitTime = 0.033 -- Khoảng 30 lượt/s, x2 buff → ~60 buff/s
+local MAX_CALLS = 300  -- Giới hạn buff mỗi giây (x2 buff mỗi lượt → ~150 lượt/s)
+local callsThisSecond = 0
+local lastSecond = tick()
+
+local ScreenGui = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+ScreenGui.Name = "BuffHUD"
+
+local PingLabel = Instance.new("TextLabel", ScreenGui)
+PingLabel.Size = UDim2.new(0, 280, 0, 40)
+PingLabel.Position = UDim2.new(1, -290, 0, 10)
+PingLabel.BackgroundTransparency = 0.3
+PingLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+PingLabel.BorderSizePixel = 0
+PingLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+PingLabel.Font = Enum.Font.SourceSansBold
+PingLabel.TextSize = 18
+PingLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+local PingBox = Instance.new("TextBox", ScreenGui)
+PingBox.Size = UDim2.new(0, 130, 0, 30)
+PingBox.Position = UDim2.new(1, -150, 0, 50)
+PingBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+PingBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+PingBox.Font = Enum.Font.SourceSansBold
+PingBox.TextSize = 16
+PingBox.PlaceholderText = "Ping Limit"
+PingBox.Text = tostring(PING_LIMIT)
+
+PingBox.FocusLost:Connect(function()
+    local val = tonumber(PingBox.Text)
+    if val and val > 0 then
+        PING_LIMIT = val
+    else
+        PingBox.Text = tostring(PING_LIMIT)
+    end
+end)
+
+local function buffAll()
+    for _, player in ipairs(Players:GetPlayers()) do
+        local containers = {player:FindFirstChild("Backpack"), player.Character}
+        for _, container in ipairs(containers) do
+            if container then
+                for _, armorName in ipairs(armors) do
+                    local armor = container:FindFirstChild(armorName)
+                    if armor and armor:FindFirstChild("K") and armor.K:FindFirstChild("Fire") then
+                        for i = 1, 2 do
+                            if callsThisSecond < MAX_CALLS then
+                                armor.K.Fire:FireServer()
+                                callsThisSecond += 1
+                            else
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+while true do
+    if tick() - lastSecond >= 1 then
+        callsThisSecond = 0
+        lastSecond = tick()
+    end
+
+    local currentPing = tonumber(PingValue:GetValue()) or 0
+
+    if currentPing > PING_LIMIT then
+        waitTime = math.min(0.05, waitTime + 0.005)
+        MAX_CALLS = math.max(100, MAX_CALLS - 20)
+    else
+        waitTime = math.max(0.02, waitTime - 0.001)
+        MAX_CALLS = math.min(300, MAX_CALLS + 10)
+    end
+
+    PingLabel.Text = string.format("Ping: %d ms | Buff/s Limit: %d", currentPing, MAX_CALLS)
+    PingLabel.TextColor3 = currentPing > PING_LIMIT and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(0, 255, 0)
+
+    buffAll()
+    task.wait(waitTime)
+end
